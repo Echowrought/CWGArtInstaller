@@ -52,12 +52,14 @@ CWGArtInstaller/
 ├── MainForm.cs               All wizard logic: install, download, extract, validate, uninstall
 ├── MainForm.Designer.cs      Form layout (edit with the Visual Studio designer)
 ├── WizardTabControl.cs       TabControl with tabs hidden at runtime, used as the wizard pages
+├── Theme.cs                  Dark modern theme, rounded buttons, CWG logo badge, dark title bar
+├── ModernProgressBar.cs      Flat rounded progress bar with a gradient fill
 ├── WarcraftPathFinder.cs     Locates the Warcraft III folder (registry, then Program Files)
 ├── LocalFilesRegistry.cs     Reads and sets the "Allow Local Files" registry value
 ├── EmbeddedAssets.cs         Reads the embedded files from assets/
 ├── assets/
-│   ├── EnableWC3LocalFiles.reg    Sets "Allow Local Files" to 1
-│   ├── DisableWC3LocalFiles.reg   Sets "Allow Local Files" to 0
+│   ├── cwg.ico                    CWG app icon (exe, taskbar, title bar)
+│   ├── cwg-logo.png               256 px preview of the logo
 │   └── download_url.txt           URL of the art pack zip
 └── Properties/PublishProfiles/FolderProfile.pubxml
 ```
@@ -101,7 +103,7 @@ The link must return a `.zip` file directly. The zip is extracted as-is into the
 
 ### How it works
 
-**Registry.** The installer sets the DWORD value `Allow Local Files` under `HKEY_CURRENT_USER\Software\Blizzard Entertainment\Warcraft III` to `1` (install) or `0` (uninstall). It imports the matching embedded `.reg` file with `reg.exe import`, then verifies the value and writes it directly if the import did not take effect.
+**Registry.** The installer sets the DWORD value `Allow Local Files` under `HKEY_CURRENT_USER\Software\Blizzard Entertainment\Warcraft III` to `1` (install) or `0` (uninstall). It writes the value directly with `Microsoft.Win32.Registry` (no `.reg` file or `reg.exe`) and reads it back to confirm it was set.
 
 **Finding Warcraft III.** It first reads `InstallPath` from the same registry key, then falls back to `Warcraft III` under Program Files (x86) and Program Files. If a `_retail_` subfolder exists (Reforged), that folder is used as the install target. A folder is recognised as a Warcraft III install by the presence of files such as `Warcraft III.exe`, `Warcraft III Launcher.exe` or `war3.exe`.
 
@@ -114,3 +116,5 @@ The link must return a `.zip` file directly. The zip is extracted as-is into the
 ## Disclaimer
 
 This is an unofficial fan-made tool. It is not affiliated with or endorsed by Blizzard Entertainment. Warcraft III is a trademark of Blizzard Entertainment, Inc.
+
+**CWG 1.30 update.** On startup, if `war3mapImported` is installed but smaller than 900 MB, the installer offers to install the CWG 1.30 assets. Accepting deletes the old `war3mapImported` folder, then downloads and extracts the new pack to the chosen Warcraft III folder.

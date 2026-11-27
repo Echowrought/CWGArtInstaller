@@ -1,6 +1,4 @@
 using System;
-using System.Diagnostics;
-using System.IO;
 using Microsoft.Win32;
 
 namespace CWGArtInstaller
@@ -27,40 +25,27 @@ namespace CWGArtInstaller
         }
 
         /// <summary>
-        /// Silently imports an embedded .reg file and verifies "Allow Local Files" ended up as
-        /// <paramref name="expectedValue"/>. Falls back to writing the value directly if reg.exe fails.
+        /// Writes "Allow Local Files" directly to the registry (no .reg file or reg.exe) and verifies it.
+        /// Same as the .reg content:
+        ///   [HKEY_CURRENT_USER\Software\Blizzard Entertainment\Warcraft III]
+        ///   "Allow Local Files"=dword:0000000X
         /// </summary>
-        public static void ApplyRegFile(string resourceName, int expectedValue)
+        /// <param name="value">1 = enable local files (install), 0 = disable (uninstall).</param>
+        public static void SetValue(int value)
         {
-            string tempReg = EmbeddedAssets.ExtractToTempFile(resourceName, ".reg");
-            int exitCode;
-            try
+            // CreateSubKey opens the key for writing, or creates it if Warcraft III never wrote it.
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(WarcraftKey))
             {
-                var psi = new ProcessStartInfo("reg.exe", $"import \"{tempReg}\"")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using (Process process = Process.Start(psi))
-                {
-                    process.WaitForExit();
-                    exitCode = process.ExitCode;
-                }
-            }
-            finally
-            {
-                try { File.Delete(tempReg); } catch { /* temp file, not critical */ }
+                if (key == null)
+                    throw new InvalidOperationException(
+                        @"Could not open HKEY_CURRENT_USER\" + WarcraftKey + " for writing.");
+
+                key.SetValue(AllowLocalFilesValue, value, RegistryValueKind.DWord);
             }
 
-            if (exitCode != 0 || ReadValue() != expectedValue)
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(WarcraftKey))
-                    key.SetValue(AllowLocalFilesValue, expectedValue, RegistryValueKind.DWord);
-            }
-
-            if (ReadValue() != expectedValue)
+            if (ReadValue() != value)
                 throw new InvalidOperationException(
-                    $"The \"{AllowLocalFilesValue}\" registry value could not be set to {expectedValue}.");
+                    $"The \"{AllowLocalFilesValue}\" registry value could not be set to {value}.");
         }
     }
 }

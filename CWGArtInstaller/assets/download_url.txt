@@ -1,1 +1,1 @@
-https://github.com/Echowrought/CWGArtInstallerAssets/releases/download/main/war3mapImported.zip
+https://github.com/Echowrought/cwg-rpg-model-pack/releases/download/v1.30/war3mapImported.zip

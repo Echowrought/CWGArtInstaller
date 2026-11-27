@@ -34,7 +34,7 @@ namespace CWGArtInstaller
             this.btnClose = new System.Windows.Forms.Button();
             this.lblComplete = new System.Windows.Forms.Label();
             this.lblStatus = new System.Windows.Forms.Label();
-            this.progressBar = new System.Windows.Forms.ProgressBar();
+            this.progressBar = new CWGArtInstaller.ModernProgressBar();
             this.lblDownloading = new System.Windows.Forms.Label();
             this.tabPageManage = new System.Windows.Forms.TabPage();
             this.btnUninstall = new System.Windows.Forms.Button();
@@ -558,7 +558,7 @@ namespace CWGArtInstaller
         private System.Windows.Forms.Button btnClose;
         private System.Windows.Forms.Label lblComplete;
         private System.Windows.Forms.Label lblStatus;
-        private System.Windows.Forms.ProgressBar progressBar;
+        private CWGArtInstaller.ModernProgressBar progressBar;
         private System.Windows.Forms.Label lblDownloading;
         private System.Windows.Forms.TabPage tabPageManage;
         private System.Windows.Forms.Button btnUninstall;

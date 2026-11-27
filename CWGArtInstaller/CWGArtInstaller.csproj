@@ -9,6 +9,8 @@
     <RootNamespace>CWGArtInstaller</RootNamespace>
     <AssemblyName>CWGArtInstaller</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- CWG logo: used for the .exe in Explorer, the taskbar and the window's title bar. -->
+    <ApplicationIcon>assets\cwg.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
@@ -37,8 +39,6 @@
   -->
   <ItemGroup>
     <None Remove="assets\**" />
-    <EmbeddedResource Include="assets\EnableWC3LocalFiles.reg" LogicalName="CWGArtInstaller.Assets.EnableWC3LocalFiles.reg" />
-    <EmbeddedResource Include="assets\DisableWC3LocalFiles.reg" LogicalName="CWGArtInstaller.Assets.DisableWC3LocalFiles.reg" />
     <EmbeddedResource Include="assets\download_url.txt" LogicalName="CWGArtInstaller.Assets.download_url.txt" />
   </ItemGroup>
 

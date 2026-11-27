@@ -14,6 +14,13 @@ namespace CWGArtInstaller
     {
         private const string ZipFileName = "war3mapImported.zip";
 
+        // A full CWG 1.30 war3mapImported folder is about 964 MB. Anything from 900 MB up counts as
+        // 1.30 (leaves room for small differences between installs), so the normal Manage buttons
+        // are shown. A smaller folder means an older pack, so the user is offered the 1.30 update.
+        private const string AssetsVersion = "1.30";
+        private const long Pack130Bytes = 964L * 1024 * 1024;        // reference size of the 1.30 pack
+        private const long MinimumAssetsBytes = 900L * 1024 * 1024;  // below this = older pack
+
         private const string CheckMark = "\u2714";  // ✔
         private const string CrossMark = "\u2716";  // ✖
 
@@ -22,10 +29,25 @@ namespace CWGArtInstaller
         private CancellationTokenSource _cts;
         private bool _busy;
         private bool _closeWhenCancelled;
+        private bool _replaceOldModels; // true while installing the 1.30 update over an older version
 
         public MainForm()
         {
             InitializeComponent();
+
+            // Title bar / taskbar / Alt+Tab icon: the CWG logo compiled into the .exe (assets\cwg.ico).
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* keep default */ }
+
+            Theme.Apply(this, button =>
+                button == btnInstall || button == btnInstallModels || button == btnReinstall
+                    ? Theme.ButtonKind.Primary
+                    : button == btnUninstall ? Theme.ButtonKind.Danger : Theme.ButtonKind.Secondary);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Theme.ApplyDarkTitleBar(Handle);
         }
 
         protected override void OnLoad(EventArgs e)
@@ -36,6 +58,78 @@ namespace CWGArtInstaller
             // Registry set to 1 but no war3mapImported (or neither) -> normal Install flow.
             if (ModelsAreInstalled())
                 tabWizard.ShowPage(tabPageManage);
+        }
+
+        protected override async void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            await OfferAssetsUpdateAsync();
+        }
+
+        /// <summary>
+        /// If war3mapImported is installed but smaller than 900 MB, it's an older art pack:
+        /// ask the user to install the CWG 1.30 assets (old folder is deleted, new one downloaded).
+        /// </summary>
+        private async Task OfferAssetsUpdateAsync()
+        {
+            string path = WarcraftPathFinder.FindInstallPath(out _);
+            if (path == null) return;
+
+            string[] modelFolders = WarcraftPathFinder.FindExistingModelFolders(path);
+            if (modelFolders.Length == 0) return;
+
+            UseWaitCursor = true;
+            long size;
+            try
+            {
+                size = await Task.Run(() => GetFolderSize(modelFolders));
+            }
+            finally
+            {
+                UseWaitCursor = false;
+            }
+
+            if (size >= MinimumAssetsBytes)
+            {
+                // ~964 MB: the 1.30 pack is installed. Keep the original Validate / Reinstall / Uninstall page.
+                lblManageDescription.Text =
+                    $"CWG {AssetsVersion} assets are installed ({FormatBytes(size)}).\r\nWhat would you like to do?";
+                tabWizard.ShowPage(tabPageManage);
+                return;
+            }
+
+            DialogResult answer = MessageBox.Show(this,
+                $"Your CWG art assets are out of date ({FormatBytes(size)} installed).\n\n" +
+                $"Install the new CWG {AssetsVersion} assets now?\n\n" +
+                "The old war3mapImported folder will be deleted and replaced with the new version.",
+                $"CWG {AssetsVersion} update available", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+
+            if (answer != DialogResult.Yes) return;
+
+            _replaceOldModels = true;
+            await EnableLocalFilesAndContinueAsync(btnReinstall);
+        }
+
+        /// <summary>Total size in bytes of every file in the given folders (0 if they can't be read).</summary>
+        private static long GetFolderSize(string[] folders)
+        {
+            long total = 0;
+            foreach (string folder in folders)
+            {
+                try
+                {
+                    foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                    {
+                        try { total += new FileInfo(file).Length; }
+                        catch { /* skip unreadable files */ }
+                    }
+                }
+                catch
+                {
+                    // Folder can't be read: count what we have.
+                }
+            }
+            return total;
         }
 
         /// <summary>True if a war3mapImported folder exists in the detected Warcraft III folder.</summary>
@@ -53,14 +147,14 @@ namespace CWGArtInstaller
         private async void btnReinstall_Click(object sender, EventArgs e) =>
             await EnableLocalFilesAndContinueAsync(btnReinstall);
 
-        /// <summary>Imports EnableWC3LocalFiles.reg, then moves to the install path page.</summary>
+        /// <summary>Sets "Allow Local Files" to 1 in the registry, then moves to the install path page.</summary>
         private async Task EnableLocalFilesAndContinueAsync(Button trigger)
         {
             trigger.Enabled = false;
             UseWaitCursor = true;
             try
             {
-                await Task.Run(() => LocalFilesRegistry.ApplyRegFile(EmbeddedAssets.EnableReg, 1));
+                await Task.Run(() => LocalFilesRegistry.SetValue(1));
                 GoToPathPage();
             }
             catch (Exception ex)
@@ -80,6 +174,7 @@ namespace CWGArtInstaller
         private void GoToPathPage()
         {
             tabWizard.ShowPage(tabPagePath);
+            btnInstallModels.Text = _replaceOldModels ? "Install " + AssetsVersion : "Install Models";
 
             string path = WarcraftPathFinder.FindInstallPath(out string source);
             if (path != null)
@@ -123,7 +218,7 @@ namespace CWGArtInstaller
         private void SetPathStatus(string message, bool warning)
         {
             lblPathStatus.Text = message;
-            lblPathStatus.ForeColor = warning ? Color.DarkOrange : Color.SeaGreen;
+            lblPathStatus.ForeColor = warning ? Theme.Warning : Theme.Success;
         }
 
         private async void btnInstallModels_Click(object sender, EventArgs e)
@@ -193,6 +288,24 @@ namespace CWGArtInstaller
 
             try
             {
+                // 0) CWG 1.30 update: delete the old war3mapImported before downloading the new one.
+                if (_replaceOldModels)
+                {
+                    lblDownloading.Text = $"Installing CWG {AssetsVersion} Assets";
+                    progressBar.Style = ProgressBarStyle.Marquee;
+                    lblStatus.Text = "Removing old war3mapImported...";
+
+                    string[] oldFolders = WarcraftPathFinder.FindExistingModelFolders(destination);
+                    await Task.Run(() =>
+                    {
+                        foreach (string folder in oldFolders)
+                            DeleteDirectory(folder);
+                    });
+
+                    progressBar.Style = ProgressBarStyle.Blocks;
+                    progressBar.Value = 0;
+                }
+
                 // 1) Download war3mapImported.zip into the Warcraft III folder.
                 lblStatus.Text = "Connecting...";
                 var downloadProgress = new Progress<(long Read, long? Total)>(p => UpdateDownloadProgress(p.Read, p.Total));
@@ -211,22 +324,22 @@ namespace CWGArtInstaller
 
                 progressBar.Value = 100;
                 lblStatus.Text = "Models installed to " + destination;
-                ShowResult(lblComplete, "Complete", Color.SeaGreen);
+                ShowResult(lblComplete, "Complete", Theme.Success);
             }
             catch (OperationCanceledException)
             {
                 lblStatus.Text = "Installation cancelled.";
-                ShowResult(lblComplete, "Cancelled", Color.DarkOrange);
+                ShowResult(lblComplete, "Cancelled", Theme.Warning);
             }
             catch (InvalidDataException)
             {
                 lblStatus.Text = "The downloaded file is not a valid zip. The download link may have expired.";
-                ShowResult(lblComplete, "Failed", Color.Firebrick);
+                ShowResult(lblComplete, "Failed", Theme.Error);
             }
             catch (Exception ex)
             {
                 lblStatus.Text = ex.Message;
-                ShowResult(lblComplete, "Failed", Color.Firebrick);
+                ShowResult(lblComplete, "Failed", Theme.Error);
             }
             finally
             {
@@ -417,13 +530,13 @@ namespace CWGArtInstaller
             lblValidateSummary.Text = allOk
                 ? "Everything looks good."
                 : "Problems were found. Go Back and choose Reinstall to fix them.";
-            lblValidateSummary.ForeColor = allOk ? Color.SeaGreen : Color.Firebrick;
+            lblValidateSummary.ForeColor = allOk ? Theme.Success : Theme.Error;
         }
 
         private static void SetCheck(Label label, bool ok, string message)
         {
             label.Text = (ok ? CheckMark : CrossMark) + "  " + message;
-            label.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
+            label.ForeColor = ok ? Theme.Success : Theme.Error;
         }
 
         private static int CountFiles(string[] folders)
@@ -461,9 +574,9 @@ namespace CWGArtInstaller
 
             try
             {
-                // 1) Import DisableWC3LocalFiles.reg ("Allow Local Files" = 0).
+                // 1) Set "Allow Local Files" to 0 in the registry.
                 lblUninstallDetails.Text = "Disabling local files...";
-                await Task.Run(() => LocalFilesRegistry.ApplyRegFile(EmbeddedAssets.DisableReg, 0));
+                await Task.Run(() => LocalFilesRegistry.SetValue(0));
 
                 // 2) Delete war3mapImported.
                 lblUninstallDetails.Text = "Deleting war3mapImported...";
@@ -477,12 +590,12 @@ namespace CWGArtInstaller
                     (modelFolders.Length > 0
                         ? "Deleted: " + string.Join(Environment.NewLine, modelFolders)
                         : "No war3mapImported folder was found.");
-                ShowResult(lblUninstallComplete, "Complete", Color.SeaGreen);
+                ShowResult(lblUninstallComplete, "Complete", Theme.Success);
             }
             catch (Exception ex)
             {
                 lblUninstallDetails.Text = ex.Message;
-                ShowResult(lblUninstallComplete, "Failed", Color.Firebrick);
+                ShowResult(lblUninstallComplete, "Failed", Theme.Error);
             }
             finally
             {
