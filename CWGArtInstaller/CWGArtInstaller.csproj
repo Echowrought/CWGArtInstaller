@@ -15,6 +15,25 @@
     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
 
+  <!--
+    File details shown in the .exe's Properties > Details tab. An .exe with no publisher,
+    product or description looks anonymous to antivirus machine-learning scanners, so fill these in.
+  -->
+  <PropertyGroup>
+    <Product>CWG Art Installer</Product>
+    <AssemblyTitle>CWG Art Installer</AssemblyTitle>
+    <Description>Installs the CWG 1.30 art assets (war3mapImported) for Warcraft III.</Description>
+    <Company>Echowrought</Company>
+    <Authors>Echowrought</Authors>
+    <Copyright>Copyright (c) 2026 Echowrought</Copyright>
+    <Version>1.30.0</Version>
+    <FileVersion>1.30.0.0</FileVersion>
+    <AssemblyVersion>1.30.0.0</AssemblyVersion>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <RepositoryUrl>https://github.com/Echowrought/CWGArtInstaller</RepositoryUrl>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
